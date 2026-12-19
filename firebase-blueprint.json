@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and role assignment",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "dept_head", "faculty"] },
+        "departmentId": { "type": "string", "maxLength": 128 },
+        "facultyMemberId": { "type": "string", "maxLength": 128 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "employeeId": { "type": "string", "maxLength": 64 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "departmentId", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Academic department with assigned head and monthly hour target",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 20, "pattern": "^[A-Z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 400 },
+        "headEmail": { "type": "string", "maxLength": 160 },
+        "headName": { "type": "string", "maxLength": 120 },
+        "headUid": { "type": "string", "maxLength": 128 },
+        "monthlyTargetHours": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "createdAt", "updatedAt"]
+    },
+    "FacultyMember": {
+      "title": "FacultyMember",
+      "description": "Institutional faculty directory record and role mapping",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "employeeId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["faculty", "dept_head"] },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "monthlyTargetHours": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "employeeId", "designation", "departmentId", "role", "active", "createdAt", "updatedAt"]
+    },
+    "WorkCategory": {
+      "title": "WorkCategory",
+      "description": "Time logging category (Teaching, Research, Administrative, or custom)",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "color": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "isSystem": { "type": "boolean" },
+        "requiresLectureDetails": { "type": "boolean" },
+        "requiresAdminDetails": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "color", "isSystem", "requiresLectureDetails", "requiresAdminDetails", "createdAt", "updatedAt"]
+    },
+    "KpiDefinition": {
+      "title": "KpiDefinition",
+      "description": "Custom productivity KPI metric definition with target and weight",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "unit": { "type": "string", "enum": ["hours", "lectures", "students", "days"] },
+        "monthlyTarget": { "type": "number" },
+        "weight": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "categoryId", "unit", "monthlyTarget", "weight", "active", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Department or faculty productivity goal",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 400 },
+        "scope": { "type": "string", "enum": ["department", "faculty"] },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facultyMemberId": { "type": "string", "maxLength": 128 },
+        "kpiId": { "type": "string", "maxLength": 128 },
+        "targetValue": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "periodType": { "type": "string", "enum": ["month", "semester", "session"] },
+        "periodKey": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "achieved", "at_risk"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "scope", "departmentId", "targetValue", "currentValue", "periodType", "periodKey", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "WorkLog": {
+      "title": "WorkLog",
+      "description": "Daily faculty task, lecture, or administrative duty log entry",
+      "type": "object",
+      "properties": {
+        "facultyMemberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facultyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kpiId": { "type": "string", "maxLength": 128 },
+        "entryDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "entryTimestamp": { "type": "string", "format": "date-time" },
+        "hours": { "type": "number" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "semester": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "session": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "lectureCourseCode": { "type": "string", "maxLength": 40 },
+        "lectureSubject": { "type": "string", "maxLength": 160 },
+        "lectureBatch": { "type": "string", "maxLength": 80 },
+        "lectureMode": { "type": "string", "maxLength": 40 },
+        "lectureStudents": { "type": "number" },
+        "adminReference": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["submitted", "approved", "needs_revision"] },
+        "reviewerRemarks": { "type": "string", "maxLength": 500 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["facultyMemberId", "facultyName", "ownerUid", "departmentId", "categoryId", "categoryName", "entryDate", "entryTimestamp", "hours", "title", "semester", "session", "status", "createdAt", "updatedAt"]
+    },
+    "MonthlyReport": {
+      "title": "MonthlyReport",
+      "description": "Generated and archived monthly departmental workload report",
+      "type": "object",
+      "properties": {
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "departmentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 7 },
+        "semester": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "session": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "totalFaculty": { "type": "number" },
+        "totalHours": { "type": "number" },
+        "teachingHours": { "type": "number" },
+        "researchHours": { "type": "number" },
+        "adminHours": { "type": "number" },
+        "otherHours": { "type": "number" },
+        "topPerformerName": { "type": "string", "maxLength": 120 },
+        "topPerformerScore": { "type": "number" },
+        "summaryNotes": { "type": "string", "maxLength": 1000 },
+        "generatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generatedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentId", "departmentName", "monthKey", "semester", "session", "totalFaculty", "totalHours", "teachingHours", "researchHours", "adminHours", "otherHours", "generatedByUid", "generatedByName", "createdAt", "updatedAt"]
+    },
+    "InstitutionSettings": {
+      "title": "InstitutionSettings",
+      "description": "Global academic session, semester, and lock-window configuration",
+      "type": "object",
+      "properties": {
+        "institutionName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "currentSession": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "currentSemester": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "availableSessions": { "type": "array" },
+        "availableSemesters": { "type": "array" },
+        "editWindowDays": { "type": "number" },
+        "seeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["institutionName", "currentSession", "currentSemester", "availableSessions", "availableSemesters", "editWindowDays", "seeded", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Authenticated user profiles with RBAC role" },
+    "/departments/{deptId}": { "schema": { "$ref": "#/entities/Department" }, "description": "Academic departments and assigned heads" },
+    "/facultyMembers/{memberId}": { "schema": { "$ref": "#/entities/FacultyMember" }, "description": "Faculty roster and pre-assigned department head emails" },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/WorkCategory" }, "description": "Teaching, Research, Administrative, and custom workload categories" },
+    "/kpis/{kpiId}": { "schema": { "$ref": "#/entities/KpiDefinition" }, "description": "Custom evaluation KPI definitions" },
+    "/goals/{goalId}": { "schema": { "$ref": "#/entities/Goal" }, "description": "Departmental and faculty productivity goals" },
+    "/workLogs/{logId}": { "schema": { "$ref": "#/entities/WorkLog" }, "description": "Daily task, lecture, and admin work logs with 2-day lock enforcement" },
+    "/monthlyReports/{reportId}": { "schema": { "$ref": "#/entities/MonthlyReport" }, "description": "Archived monthly workload reports" },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/InstitutionSettings" }, "description": "Institution-wide academic configuration" }
+  }
+}

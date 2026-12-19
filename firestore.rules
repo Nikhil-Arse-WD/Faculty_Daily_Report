@@ -1,0 +1,561 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isMainAdmin() {
+      return isVerified() && request.auth.token.email == 'nikhil130798@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdminRole() {
+      return isMainAdmin() || (isVerified() && hasUserDoc() && currentUserData().role == 'admin');
+    }
+
+    function isDeptHead() {
+      return isVerified() && hasUserDoc() && currentUserData().role == 'dept_head';
+    }
+
+    function isDeptHeadOf(deptId) {
+      return isDeptHead() && currentUserData().departmentId == deptId;
+    }
+
+    function isWithinEditWindow(ts) {
+      return ts is timestamp
+        && request.time >= ts - duration.value(24, 'h')
+        && request.time <= ts + duration.value(72, 'h');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'departmentId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'departmentId',
+          'facultyMemberId', 'designation', 'employeeId', 'photoURL',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'dept_head', 'faculty']
+        && data.departmentId is string && data.departmentId.size() <= 128
+        && isOptionalString(data, 'facultyMemberId', 128)
+        && isOptionalString(data, 'designation', 120)
+        && isOptionalString(data, 'employeeId', 64)
+        && isOptionalString(data, 'photoURL', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['name', 'code', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'code', 'description', 'headEmail', 'headName',
+          'headUid', 'monthlyTargetHours', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 20 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && isOptionalString(data, 'description', 400)
+        && isOptionalString(data, 'headEmail', 160)
+        && isOptionalString(data, 'headName', 120)
+        && isOptionalString(data, 'headUid', 128)
+        && isOptionalNumber(data, 'monthlyTargetHours', 0, 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFacultyMember(data) {
+      return data.keys().hasAll([
+          'name', 'email', 'employeeId', 'designation', 'departmentId',
+          'role', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'email', 'employeeId', 'designation', 'departmentId',
+          'role', 'linkedUid', 'monthlyTargetHours', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.employeeId is string && data.employeeId.size() >= 2 && data.employeeId.size() <= 64
+        && data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 120
+        && isValidId(data.departmentId)
+        && data.role in ['faculty', 'dept_head']
+        && isOptionalString(data, 'linkedUid', 128)
+        && isOptionalNumber(data, 'monthlyTargetHours', 0, 400)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkCategory(data) {
+      return data.keys().hasAll([
+          'name', 'code', 'color', 'isSystem', 'requiresLectureDetails',
+          'requiresAdminDetails', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'code', 'color', 'isSystem', 'requiresLectureDetails',
+          'requiresAdminDetails', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.color is string && data.color.size() >= 4 && data.color.size() <= 16
+        && data.isSystem is bool
+        && data.requiresLectureDetails is bool
+        && data.requiresAdminDetails is bool
+        && isOptionalString(data, 'description', 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKpi(data) {
+      return data.keys().hasAll([
+          'name', 'categoryId', 'unit', 'monthlyTarget', 'weight', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'description', 'categoryId', 'unit', 'monthlyTarget', 'weight', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isOptionalString(data, 'description', 300)
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128
+        && data.unit in ['hours', 'lectures', 'students', 'days']
+        && data.monthlyTarget is number && data.monthlyTarget > 0 && data.monthlyTarget <= 5000
+        && data.weight is number && data.weight >= 0 && data.weight <= 100
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGoal(data) {
+      return data.keys().hasAll([
+          'title', 'scope', 'departmentId', 'targetValue', 'currentValue',
+          'periodType', 'periodKey', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'scope', 'departmentId', 'facultyMemberId',
+          'kpiId', 'targetValue', 'currentValue', 'periodType', 'periodKey',
+          'status', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && isOptionalString(data, 'description', 400)
+        && data.scope in ['department', 'faculty']
+        && isValidId(data.departmentId)
+        && isOptionalString(data, 'facultyMemberId', 128)
+        && isOptionalString(data, 'kpiId', 128)
+        && data.targetValue is number && data.targetValue > 0 && data.targetValue <= 10000
+        && data.currentValue is number && data.currentValue >= 0 && data.currentValue <= 10000
+        && data.periodType in ['month', 'semester', 'session']
+        && data.periodKey is string && data.periodKey.size() >= 2 && data.periodKey.size() <= 40
+        && data.status in ['active', 'achieved', 'at_risk']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkLog(data) {
+      return data.keys().hasAll([
+          'facultyMemberId', 'facultyName', 'ownerUid', 'departmentId',
+          'categoryId', 'categoryName', 'entryDate', 'entryTimestamp',
+          'hours', 'title', 'semester', 'session', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'facultyMemberId', 'facultyName', 'ownerUid', 'departmentId',
+          'categoryId', 'categoryName', 'kpiId', 'entryDate', 'entryTimestamp',
+          'hours', 'title', 'description', 'semester', 'session',
+          'lectureCourseCode', 'lectureSubject', 'lectureBatch', 'lectureMode',
+          'lectureStudents', 'adminReference', 'status', 'reviewerRemarks',
+          'reviewedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.facultyMemberId)
+        && data.facultyName is string && data.facultyName.size() >= 1 && data.facultyName.size() <= 120
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && isValidId(data.departmentId)
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80
+        && isOptionalString(data, 'kpiId', 128)
+        && data.entryDate is string && data.entryDate.size() == 10 && data.entryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.entryTimestamp is timestamp
+        && data.hours is number && data.hours >= 0.25 && data.hours <= 16
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && isOptionalString(data, 'description', 1000)
+        && data.semester is string && data.semester.size() >= 2 && data.semester.size() <= 40
+        && data.session is string && data.session.size() >= 2 && data.session.size() <= 40
+        && isOptionalString(data, 'lectureCourseCode', 40)
+        && isOptionalString(data, 'lectureSubject', 160)
+        && isOptionalString(data, 'lectureBatch', 80)
+        && isOptionalString(data, 'lectureMode', 40)
+        && isOptionalNumber(data, 'lectureStudents', 0, 2000)
+        && isOptionalString(data, 'adminReference', 160)
+        && data.status in ['submitted', 'approved', 'needs_revision']
+        && isOptionalString(data, 'reviewerRemarks', 500)
+        && isOptionalString(data, 'reviewedByUid', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyReport(data) {
+      return data.keys().hasAll([
+          'departmentId', 'departmentName', 'monthKey', 'semester', 'session',
+          'totalFaculty', 'totalHours', 'teachingHours', 'researchHours',
+          'adminHours', 'otherHours', 'generatedByUid', 'generatedByName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'departmentId', 'departmentName', 'monthKey', 'semester', 'session',
+          'totalFaculty', 'totalHours', 'teachingHours', 'researchHours',
+          'adminHours', 'otherHours', 'topPerformerName', 'topPerformerScore',
+          'summaryNotes', 'generatedByUid', 'generatedByName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.departmentId)
+        && data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 120
+        && data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.semester is string && data.semester.size() >= 2 && data.semester.size() <= 40
+        && data.session is string && data.session.size() >= 2 && data.session.size() <= 40
+        && data.totalFaculty is number && data.totalFaculty >= 0 && data.totalFaculty <= 5000
+        && data.totalHours is number && data.totalHours >= 0 && data.totalHours <= 100000
+        && data.teachingHours is number && data.teachingHours >= 0 && data.teachingHours <= 100000
+        && data.researchHours is number && data.researchHours >= 0 && data.researchHours <= 100000
+        && data.adminHours is number && data.adminHours >= 0 && data.adminHours <= 100000
+        && data.otherHours is number && data.otherHours >= 0 && data.otherHours <= 100000
+        && isOptionalString(data, 'topPerformerName', 120)
+        && isOptionalNumber(data, 'topPerformerScore', 0, 100)
+        && isOptionalString(data, 'summaryNotes', 1000)
+        && isValidId(data.generatedByUid)
+        && data.generatedByName is string && data.generatedByName.size() >= 1 && data.generatedByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'institutionName', 'currentSession', 'currentSemester',
+          'availableSessions', 'availableSemesters', 'editWindowDays', 'seeded', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'institutionName', 'currentSession', 'currentSemester',
+          'availableSessions', 'availableSemesters', 'editWindowDays', 'seeded', 'updatedAt'
+        ])
+        && data.institutionName is string && data.institutionName.size() >= 2 && data.institutionName.size() <= 160
+        && data.currentSession is string && data.currentSession.size() >= 2 && data.currentSession.size() <= 40
+        && data.currentSemester is string && data.currentSemester.size() >= 2 && data.currentSemester.size() <= 40
+        && isBoundedStringList(data.availableSessions, 10)
+        && isBoundedStringList(data.availableSemesters, 10)
+        && data.editWindowDays is number && data.editWindowDays >= 0 && data.editWindowDays <= 30
+        && data.seeded is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Users (PII Isolated) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (
+        request.auth.uid == userId
+        || isAdminRole()
+        || isDeptHeadOf(existing().departmentId)
+      );
+      allow list: if isVerified() && (
+        isAdminRole()
+        || (isDeptHead() && existing().departmentId == currentUserData().departmentId)
+        || existing().uid == request.auth.uid
+      );
+      allow create: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
+        (isAdminRole() && incoming().createdAt == request.time && incoming().updatedAt == request.time)
+        || (
+          request.auth.uid == userId
+          && incoming().uid == request.auth.uid
+          && incoming().email == request.auth.token.email
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            incoming().role == 'faculty'
+            || (
+              'facultyMemberId' in incoming()
+              && isValidId(incoming().facultyMemberId)
+              && exists(/databases/$(database)/documents/facultyMembers/$(incoming().facultyMemberId))
+              && get(/databases/$(database)/documents/facultyMembers/$(incoming().facultyMemberId)).data.email == request.auth.token.email
+              && get(/databases/$(database)/documents/facultyMembers/$(incoming().facultyMemberId)).data.role == incoming().role
+              && get(/databases/$(database)/documents/facultyMembers/$(incoming().facultyMemberId)).data.departmentId == incoming().departmentId
+            )
+          )
+        )
+      );
+      allow update: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
+        (isAdminRole()
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time)
+        || (
+          request.auth.uid == userId
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().role == existing().role
+          && incoming().departmentId == existing().departmentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'designation', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdminRole();
+    }
+
+    // ---------- Departments ----------
+    match /departments/{deptId} {
+      allow get: if isValidId(deptId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(deptId) && isAdminRole() && isValidDepartment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(deptId) && isAdminRole() && isValidDepartment(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(deptId) && isAdminRole();
+    }
+
+    // ---------- Faculty Members (PII Scoped) ----------
+    match /facultyMembers/{memberId} {
+      allow get: if isValidId(memberId) && isVerified() && (
+        isAdminRole()
+        || isDeptHeadOf(existing().departmentId)
+        || existing().email == request.auth.token.email
+        || existing().linkedUid == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isAdminRole()
+        || (isDeptHead() && existing().departmentId == currentUserData().departmentId)
+        || existing().email == request.auth.token.email
+        || existing().linkedUid == request.auth.uid
+      );
+      allow create: if isValidId(memberId) && isAdminRole() && isValidFacultyMember(incoming())
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(memberId) && isVerified() && isValidFacultyMember(incoming()) && (
+        (isAdminRole()
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time)
+        || (
+          existing().email == request.auth.token.email
+          && incoming().email == existing().email
+          && incoming().role == existing().role
+          && incoming().departmentId == existing().departmentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().linkedUid == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(memberId) && isAdminRole();
+    }
+
+    // ---------- Workload Categories ----------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(categoryId) && isAdminRole() && isValidWorkCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) && isAdminRole() && isValidWorkCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdminRole() && existing().isSystem == false;
+    }
+
+    // ---------- Custom KPIs ----------
+    match /kpis/{kpiId} {
+      allow get: if isValidId(kpiId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(kpiId) && isAdminRole() && isValidKpi(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(kpiId) && isAdminRole() && isValidKpi(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(kpiId) && isAdminRole();
+    }
+
+    // ---------- Goals ----------
+    match /goals/{goalId} {
+      allow get: if isValidId(goalId) && isVerified() && (
+        isAdminRole()
+        || isDeptHeadOf(existing().departmentId)
+        || (hasUserDoc() && existing().departmentId == currentUserData().departmentId && existing().scope == 'department')
+        || (hasUserDoc() && existing().facultyMemberId == currentUserData().facultyMemberId)
+      );
+      allow list: if isVerified() && (
+        isAdminRole()
+        || (hasUserDoc() && existing().departmentId == currentUserData().departmentId)
+      );
+      allow create: if isValidId(goalId) && isVerified() && isValidGoal(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdminRole()
+          || isDeptHeadOf(incoming().departmentId)
+          || (hasUserDoc()
+              && incoming().scope == 'faculty'
+              && incoming().departmentId == currentUserData().departmentId
+              && incoming().facultyMemberId == currentUserData().facultyMemberId)
+        );
+      allow update: if isValidId(goalId) && isVerified() && isValidGoal(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdminRole()
+          || isDeptHeadOf(existing().departmentId)
+          || (existing().createdByUid == request.auth.uid
+              && incoming().departmentId == existing().departmentId
+              && incoming().scope == existing().scope
+              && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'targetValue', 'currentValue', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(goalId) && isVerified() && (
+        isAdminRole()
+        || isDeptHeadOf(existing().departmentId)
+        || existing().createdByUid == request.auth.uid
+      );
+    }
+
+    // ---------- Daily Work Logs (2-Day Edit Lock Enforced) ----------
+    match /workLogs/{logId} {
+      allow get: if isValidId(logId) && isVerified() && (
+        isAdminRole()
+        || isDeptHeadOf(existing().departmentId)
+        || existing().ownerUid == request.auth.uid
+        || (hasUserDoc() && existing().facultyMemberId == currentUserData().facultyMemberId)
+      );
+      allow list: if isVerified() && (
+        isAdminRole()
+        || (isDeptHead() && existing().departmentId == currentUserData().departmentId)
+        || existing().ownerUid == request.auth.uid
+        || (hasUserDoc() && existing().departmentId == currentUserData().departmentId)
+      );
+      allow create: if isValidId(logId) && isVerified() && isValidWorkLog(incoming())
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdminRole()
+          || (
+            incoming().ownerUid == request.auth.uid
+            && incoming().status == 'submitted'
+            && isWithinEditWindow(incoming().entryTimestamp)
+            && hasUserDoc()
+            && incoming().departmentId == currentUserData().departmentId
+            && incoming().facultyMemberId == currentUserData().facultyMemberId
+          )
+        );
+      allow update: if isValidId(logId) && isVerified() && isValidWorkLog(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().facultyMemberId == existing().facultyMemberId
+        && incoming().departmentId == existing().departmentId
+        && incoming().updatedAt == request.time
+        && (
+          isAdminRole()
+          || (
+            // Action: Department Head review & remarks
+            isDeptHeadOf(existing().departmentId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerRemarks', 'reviewedByUid', 'updatedAt'])
+          )
+          || (
+            // Action: Faculty edit own entry within 2-day lock window
+            (existing().ownerUid == request.auth.uid || (hasUserDoc() && existing().facultyMemberId == currentUserData().facultyMemberId))
+            && isWithinEditWindow(existing().entryTimestamp)
+            && isWithinEditWindow(incoming().entryTimestamp)
+            && existing().status != 'approved'
+            && incoming().status == 'submitted'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'categoryId', 'categoryName', 'kpiId', 'hours', 'title', 'description',
+              'lectureCourseCode', 'lectureSubject', 'lectureBatch', 'lectureMode',
+              'lectureStudents', 'adminReference', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(logId) && isVerified() && (
+        isAdminRole()
+        || (
+          (existing().ownerUid == request.auth.uid || (hasUserDoc() && existing().facultyMemberId == currentUserData().facultyMemberId))
+          && isWithinEditWindow(existing().entryTimestamp)
+          && existing().status != 'approved'
+        )
+      );
+    }
+
+    // ---------- Archived Monthly Reports ----------
+    match /monthlyReports/{reportId} {
+      allow get: if isValidId(reportId) && isVerified() && (
+        isAdminRole()
+        || isDeptHeadOf(existing().departmentId)
+      );
+      allow list: if isVerified() && (
+        isAdminRole()
+        || (isDeptHead() && existing().departmentId == currentUserData().departmentId)
+      );
+      allow create: if isValidId(reportId) && isVerified() && isValidMonthlyReport(incoming())
+        && incoming().generatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdminRole() || isDeptHeadOf(incoming().departmentId));
+      allow update: if isValidId(reportId) && isVerified() && isValidMonthlyReport(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().generatedByUid == existing().generatedByUid
+        && incoming().updatedAt == request.time
+        && (isAdminRole() || isDeptHeadOf(existing().departmentId));
+      allow delete: if isValidId(reportId) && isAdminRole();
+    }
+
+    // ---------- Institution Settings ----------
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(settingId) && isAdminRole() && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdminRole() && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdminRole();
+    }
+  }
+}
